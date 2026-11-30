@@ -48,28 +48,33 @@ jobs:
       - name: 安装宿主依赖
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential perl curl git
+          sudo apt-get install -y --no-install-recommends build-essential perl curl git zstd
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}-unknown-linux-musl
 
-      - name: 缓存 musl 交叉工具链
+      - name: 缓存 OpenWrt 工具链
         uses: actions/cache@v4
         with:
-          path: .build/${{ matrix.target }}-linux-musl-cross
-          key: musl-cross-${{ matrix.target }}-v1
+          path: .build/owrt-*
+          key: owrt-toolchain-${{ matrix.target }}-24.10.8-v1
 
       - name: 交叉编译静态二进制
         run: ./scripts/build-musl-static.sh --target ${{ matrix.target }} --ref "${{ steps.ref.outputs.ref }}"
 
       - name: 打 ipk
         run: |
+          LINKAGE=$(cat dist/LINKAGE 2>/dev/null || echo static)
+          DEPS=""
+          [ "$LINKAGE" = dynamic ] && DEPS="--depends libc"
+          echo "链接方式：$LINKAGE"
           python3 scripts/make_ipk.py \
             --dist dist \
             --arch ${{ matrix.arch }} \
             --version "${{ steps.ref.outputs.version }}" \
-            --out "agent2api_${{ steps.ref.outputs.version }}_${{ matrix.arch }}.ipk"
+            --out "agent2api_${{ steps.ref.outputs.version }}_${{ matrix.arch }}.ipk" \
+            $DEPS
 
       - uses: actions/upload-artifact@v4
         with:

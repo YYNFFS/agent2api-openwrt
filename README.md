@@ -59,7 +59,7 @@ OpenWrt 是 musl，`gcompat` 只覆盖到 glibc 2.2x，装上去会卡在
 
 ```bash
 # 依赖：git curl tar make perl + rustup
-# 工具链（musl.cc 的 aarch64-linux-musl-cross）脚本自己下到 .build/ 缓存
+# 工具链用 OpenWrt 官方的 openwrt-toolchain-*.tar.zst（与路由器同源 musl），脚本下到 .build/ 缓存
 ./scripts/build-musl-static.sh --target aarch64          # 默认就是 v3.6.1
 # x86 软路由：./scripts/build-musl-static.sh --target x86_64
 
