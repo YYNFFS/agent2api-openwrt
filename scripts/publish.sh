@@ -110,13 +110,18 @@ if ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
 fi
 
 # ── 推 ─────────────────────────────────────────────────────
+web_url="https://github.com/$OWNER/$REPO"
 auth_url="https://x-access-token:$token@github.com/$OWNER/$REPO.git"
-clean_url="https://github.com/$OWNER/$REPO.git"
+clean_url="$web_url.git"
 git remote remove origin 2>/dev/null || true
 git remote add origin "$auth_url"
 trap 'git remote set-url origin "$clean_url" 2>/dev/null || true' EXIT
-say "推送 $BRANCH 与 tag"
-git push -q -u origin "$BRANCH" --tags
+say "推送 $BRANCH"
+git push -q -u origin "$BRANCH"
+# 仓库刚建时 workflow 还没登记完，同一条 push 里带 tag 会漏触发；分两步推。
+sleep 5
+say "推送 tag"
+git push -q origin --tags
 say "已推送：$clean_url"
 
 # ── release ────────────────────────────────────────────────
@@ -158,8 +163,8 @@ cat <<EOF
 
 ✅ 完成
    仓库   $clean_url
-   Actions $clean_url/actions
-   Release ${rel_url:-$clean_url/releases/tag/v$VERSION}
+   Actions $web_url/actions
+   Release ${rel_url:-$web_url/releases/tag/v$VERSION}
 
    tag 推上去后，Actions 会编 aarch64_cortex-a53 与 x86_64 两个 ipk 并挂到 Release；
    本地 dist/ 有 ipk 的话也已经一起传了。
