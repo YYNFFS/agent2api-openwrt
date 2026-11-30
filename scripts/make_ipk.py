@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""把预编译好的 Agent2API 产物打成 OpenWrt 的 .ipk（opkg / ar 格式）。
+"""把预编译好的 Agent2API 产物打成 OpenWrt 的 .ipk（外层 tar.gz 格式）。
+
+为什么不是 ar：OpenWrt 22.03 起官方 ipk 就是「gzip 的 tar，里面装
+debian-binary + data.tar.gz + control.tar.gz」，24.10 的 opkg 按 tar 读，
+喂 ar 会直接报 `pkg_init_from_file: Malformed package file`。
+
 
 包内布局（与 OpenWrt 源码包 agent2api/Makefile 的 install 段一致）：
   /usr/bin/agent2api-server
@@ -20,6 +25,7 @@
 
 import argparse
 import gzip
+import io
 import os
 import shutil
 import sys
@@ -70,8 +76,17 @@ def tree_dirs(root):
 
 
 def tar_plain(root, out_path):
-    """把 staging 目录打成未压缩 tar：owner 归零、mtime 固定、条目排序。"""
-    with tarfile.open(out_path, "w") as tf:
+    """把 staging 目录打成未压缩 tar（GNU 格式，带 ./ 根条目）。
+
+    GNU_FORMAT 是刻意的：Python 默认的 PAX 会插入 @PaxHeader 扩展头，
+    opkg 的 tar 解析器不认。
+    """
+    with tarfile.open(out_path, "w", format=tarfile.GNU_FORMAT) as tf:
+        root_info = tarfile.TarInfo(".")
+        root_info.type = tarfile.DIRTYPE
+        root_info.mode = 0o755
+        root_info.mtime = EPOCH
+        tf.addfile(root_info)
         for rel in tree_dirs(root):
             full = os.path.join(root, rel)
             tf.add(full, arcname="./" + rel.replace(os.sep, "/"), recursive=False, filter=norm)
@@ -139,7 +154,10 @@ def build_control(version, arch, depends, staging, installed_kb):
     lines = [
         "Package: agent2api",
         "Version: %s-1" % version,
-        "Depends:" + ((" " + depends) if depends else ""),
+    ]
+    if depends:
+        lines.append("Depends: %s" % depends)
+    lines += [
         "Source: https://github.com/aimod-cc/Agent2API",
         "SourceName: Agent2API",
         "Section: net",
@@ -183,19 +201,23 @@ def build_control(version, arch, depends, staging, installed_kb):
         os.chmod(path, 0o755)
 
 
-def write_ar(out_path, members):
-    """写 ar 归档（.ipk 外层格式）。members: [(name, bytes)]"""
+def write_ipk_tar(out_path, members):
+    """写 ipk 外层：gzip 的 tar，成员为 ./debian-binary 等。
+
+    members: [(name, bytes, mode)]，与 OpenWrt 官方 ipkg-build 的产物一致。
+    """
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as tf:
+        for name, data, mode in members:
+            info = tarfile.TarInfo("./" + name)
+            info.size = len(data)
+            info.mode = mode
+            info.mtime = EPOCH
+            info.uid = info.gid = 0
+            info.uname = info.gname = "root"
+            tf.addfile(info, io.BytesIO(data))
     with open(out_path, "wb") as fh:
-        fh.write(b"!<arch>\n")
-        for name, data in members:
-            header = (
-                "%-16s%-12s%-6s%-6s%-8s%-10s`\n"
-                % (name, str(EPOCH), "0", "0", "100644", str(len(data)))
-            ).encode()
-            fh.write(header)
-            fh.write(data)
-            if len(data) % 2 == 1:
-                fh.write(b"\n")
+        fh.write(gzip.compress(raw.getvalue(), 9, mtime=EPOCH))
 
 
 def main():
@@ -239,10 +261,10 @@ def main():
 
     out = args.out or "agent2api_%s_%s.ipk" % (version, args.arch)
     out = os.path.abspath(out)
-    write_ar(out, [
-        ("debian-binary", b"2.0\n"),
-        ("control.tar.gz", gz_file(control_tar)),
-        ("data.tar.gz", gz_file(data_tar)),
+    write_ipk_tar(out, [
+        ("debian-binary", b"2.0\n", 0o644),
+        ("data.tar.gz", gz_file(data_tar), 0o644),
+        ("control.tar.gz", gz_file(control_tar), 0o644),
     ])
 
     print("✅ %s（%.1f MiB，arch=%s，version=%s，安装后 %d KiB）"

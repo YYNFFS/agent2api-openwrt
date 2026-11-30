@@ -280,6 +280,7 @@ squashfs 只读根上必然失败。OpenWrt 上升级只走 `opkg`。
 | 面板 404 | `ui_dir` 指错，或 `/usr/share/agent2api/ui` 没装进去：`ls` 一下 |
 | `/v1` 全部 401/503 | 还没建网关 Key（fail-closed），进面板建一把 |
 | 打开面板就 502/空白 | 前面有 nginx/uhttpd 反代却没转发 `Upgrade`/SSE；直连端口试 |
+| `Malformed package file` | 下到旧包了：22.03 起 ipk 外层是 gzip 的 tar，不是 ar。重新下 Release 里的包，`head -c2` 应是 `\x1f\x8b` |
 | 进程反复重启 | 多半是数据目录不可写：`ls -ld $(uci get agent2api.main.data_dir)` |
 | 被 OOM 杀 | `dmesg \| grep -i -E 'killed process\|oom'`；开 zram 或换机器 |
 | 空间不足 | `df -h /overlay`；把 `data_dir` 挪到 U 盘，或 extroot |

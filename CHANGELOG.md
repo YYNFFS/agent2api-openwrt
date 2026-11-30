@@ -27,6 +27,14 @@ Port Agent2API 3.6.1 to OpenWrt as a native package.
 - 日志默认只进 syslog，不写闪存；需要落盘时由 UCI `log_file` 指到 `/var/log` 或 U 盘。
 - 默认 `extra_env` 把图片缓存压到 32MB / 16MB，适配 256MB 内存的 MT7981 机型（Cudy TR3000 v1 等）。
 
+### 修复（2026-12-01）
+
+- ipk 外层容器从 `ar` 改成 **gzip 的 tar**（`./debian-binary` + `./data.tar.gz` + `./control.tar.gz`）。
+  OpenWrt 22.03 起官方 ipk 就是这个格式，24.10 的 opkg 按 tar 读；喂 ar 会报
+  `pkg_init_from_file: Malformed package file`（ImmortalWrt 实测踩到）。
+- `Depends` 为空时整行省略，避免空值走依赖解析。
+- 内层 tar 固定 GNU 格式，避免 PAX 扩展头（opkg 的 tar 解析器不认）。
+
 ### 验证
 
 - 所有 shell 脚本 `sh -n` / `bash -n`，LuCI 视图 `node --check`，menu/acl JSON 解析。
