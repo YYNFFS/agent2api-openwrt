@@ -73,9 +73,16 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK:-"$ROOT/.build"}
 mkdir -p "$WORK"
 
+# 脚本中途会 cd 进源码树编译，OUT/SRC 必须提前钉成绝对路径，
+# 否则产物会落进 .build/src/desktop-tauri/src-tauri/ 下（v3.6.1 首轮 CI 的坑）
+case "$OUT" in /*) ;; *) OUT="$ROOT/$OUT" ;; esac
+if [ -n "$SRC" ]; then
+	case "$SRC" in /*) ;; *) SRC="$PWD/$SRC" ;; esac
+fi
+
 if [ "$(uname -m)" != x86_64 ]; then
-	echo "musl.cc 的工具链是 x86_64 宿主版本。在 arm64/macOS 上请用容器跑：" >&2
-	echo "  docker run --rm --platform linux/amd64 -v \"$ROOT\":/w -w /w rust:1-bookworm bash -lc 'apt-get update && apt-get install -y perl && ./scripts/build-musl-static.sh'" >&2
+	echo "OpenWrt / musl.cc 工具链都是 x86_64 宿主版本，本机 $(uname -m) 跑不了。用容器：" >&2
+	echo "  docker run --rm --platform linux/amd64 -v \"$ROOT\":/w -w /w rust:1-bookworm bash -lc 'apt-get update && apt-get install -y perl zstd && ./scripts/build-musl-static.sh'" >&2
 	exit 1
 fi
 
@@ -117,6 +124,7 @@ if [ "$TOOLCHAIN_KIND" = openwrt ]; then
 		exit 1
 	}
 	CROSS="$TC_BIN/bin/${TRIPLE_ARCH}-openwrt-linux-musl"
+	export STAGING_DIR="$TC_BIN"
 else
 	mkdir -p "$WORK"
 	case "$TARGET" in
