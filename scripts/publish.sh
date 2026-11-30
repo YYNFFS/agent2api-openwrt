@@ -5,9 +5,10 @@
 #   GITHUB_TOKEN=ghp_xxx ./scripts/publish.sh
 #   GITHUB_TOKEN=ghp_xxx OWNER=myorg REPO=agent2api-openwrt PRIVATE=1 ./scripts/publish.sh
 #
-# 令牌：环境变量 GITHUB_TOKEN 或 GH_TOKEN（repo 权限）；装了 gh 且已登录时
-# 会自动读 `gh auth token`。令牌只出现在这一次的 push 地址里，push 完立刻
-# 把 remote 还原成不带令牌的 URL。
+# 令牌：环境变量 GITHUB_TOKEN / GH_TOKEN，或 /root/.github-token 文件，
+# 或已登录的 `gh auth token`。经典 token 要 repo + workflow 两个 scope
+#（仓库里有 .github/workflows，少 workflow 会被 GitHub 拒收）。
+# 令牌只出现在这一次的 push 地址里，push 完立刻把 remote 还原成不带令牌的 URL。
 #
 # 做的事：建仓库 → 首次提交 → 打 tag v$VERSION → push → 建 release。
 # dist/ 里有 ipk 就一并上传；没有就只建 release 骨架，等 Actions 出包。
@@ -33,6 +34,9 @@ say() { printf '→ %s\n' "$*"; }
 
 # ── 令牌 ────────────────────────────────────────────────────
 token=${GITHUB_TOKEN:-${GH_TOKEN:-}}
+if [ -z "$token" ] && [ -f /root/.github-token ]; then
+	token=$(tr -d ' \r\n' < /root/.github-token)
+fi
 if [ -z "$token" ] && command -v gh >/dev/null 2>&1; then
 	token=$(gh auth token 2>/dev/null || true)
 fi
