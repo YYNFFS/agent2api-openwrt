@@ -1,0 +1,49 @@
+#!/bin/sh
+# Agent2API 安装后置动作（被 opkg/apk 的 postinst 调用）。
+# 制作固件时 IPKG_INSTROOT 非空 —— 那种情况下什么都不做，交给
+# /etc/uci-defaults/90-agent2api 在首次开机时处理。
+
+[ -n "$IPKG_INSTROOT" ] && exit 0
+
+APP_USER=agent2api
+APP_GROUP=agent2api
+
+DATA_DIR=$(uci -q get agent2api.main.data_dir 2>/dev/null)
+[ -n "$DATA_DIR" ] || DATA_DIR=/etc/agent2api
+
+# 1) 服务账号：在 520..999 里找第一个没被占用的 uid，同时登记同名组
+if ! grep -q "^${APP_USER}:" /etc/passwd 2>/dev/null; then
+	uid=''
+	n=520
+	while [ "$n" -le 999 ]; do
+		if ! grep -q ":${n}:" /etc/passwd 2>/dev/null && \
+		   ! grep -q ":x:${n}:" /etc/group 2>/dev/null; then
+			uid=$n
+			break
+		fi
+		n=$((n + 1))
+	done
+	[ -n "$uid" ] || uid=65532
+	echo "${APP_USER}:x:${uid}:${uid}:Agent2API:${DATA_DIR}:/bin/false" >> /etc/passwd
+	if [ -f /etc/shadow ]; then
+		grep -q "^${APP_USER}:" /etc/shadow 2>/dev/null || \
+			echo "${APP_USER}:!::0:99999:7:::" >> /etc/shadow
+	fi
+fi
+
+if ! grep -q "^${APP_GROUP}:" /etc/group 2>/dev/null; then
+	gid=$(sed -n "s/^${APP_USER}:x:[0-9]*:\([0-9]*\):.*/\1/p" /etc/passwd 2>/dev/null | head -1)
+	[ -n "$gid" ] || gid=65532
+	echo "${APP_GROUP}:x:${gid}:" >> /etc/group
+fi
+
+# 2) 数据目录（持久化，不能放 /tmp）
+mkdir -p "$DATA_DIR"
+chown -R "${APP_USER}:${APP_GROUP}" "$DATA_DIR" 2>/dev/null
+chmod 750 "$DATA_DIR" 2>/dev/null
+
+# 3) 开机自启（UCI 里 enabled=0 时启动脚本自己会跳过，不影响）
+[ -x /etc/init.d/agent2api ] && /etc/init.d/agent2api enable 2>/dev/null
+
+logger -t agent2api "安装完成；启动：/etc/init.d/agent2api start（面板 http://<路由器IP>:3065/）"
+exit 0

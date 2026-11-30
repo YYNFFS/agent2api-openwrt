@@ -1,0 +1,13 @@
+{
+	"admin/services/agent2api": {
+		"title": "Agent2API",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "agent2api/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-agent2api" ]
+		}
+	}
+}

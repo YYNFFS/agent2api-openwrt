@@ -1,0 +1,12 @@
+#!/bin/sh
+# Agent2API 卸载前置动作：先停服务并摘掉开机自启（数据目录保留）。
+# 制作固件时（IPKG_INSTROOT 非空）什么都不做。
+
+[ -n "$IPKG_INSTROOT" ] && exit 0
+
+[ -x /etc/init.d/agent2api ] && {
+	/etc/init.d/agent2api stop 2>/dev/null
+	/etc/init.d/agent2api disable 2>/dev/null
+}
+
+exit 0
