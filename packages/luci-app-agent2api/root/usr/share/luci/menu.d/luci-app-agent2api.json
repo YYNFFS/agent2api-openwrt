@@ -1,0 +1,36 @@
+{
+	"admin/services/agent2api": {
+		"title": "Agent2API",
+		"order": 62,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-agent2api" ]
+		}
+	},
+	"admin/services/agent2api/overview": {
+		"title": "运行状态",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "agent2api/overview"
+		}
+	},
+	"admin/services/agent2api/settings": {
+		"title": "设置",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "agent2api/settings"
+		}
+	},
+	"admin/services/agent2api/log": {
+		"title": "日志",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "agent2api/log"
+		}
+	}
+}

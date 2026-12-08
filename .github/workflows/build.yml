@@ -1,0 +1,73 @@
+name: build
+
+# Native aarch64 runner: the bundled glibc is taken from the build host,
+# so this must be an arm64 machine with glibc (not a cross container).
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Upstream Agent2API version'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential meson ninja-build pkg-config \
+            libssl-dev libzstd-dev zlib1g-dev patchelf curl tar
+
+      - name: Resolve version
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -n "$V" ] || V=$(sed -n 's/^PKG_VERSION ?= //p' Makefile)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Build .apk
+        run: make apk VERSION=${{ steps.v.outputs.version }}
+
+      - name: Build .ipk (legacy opkg)
+        run: make ipk VERSION=${{ steps.v.outputs.version }} || true
+
+      - name: Show results
+        run: ls -lh dist/ && cat dist/*.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent2api-openwrt-${{ steps.v.outputs.version }}
+          path: |
+            dist/*.apk
+            dist/*.ipk
+            dist/*.sha256
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.apk
+            dist/*.ipk
+            dist/*.sha256
+          generate_release_notes: true
+          body: |
+            OpenWrt / ImmortalWrt packages for Agent2API ${{ steps.v.outputs.version }}.
+
+            ```sh
+            apk add --allow-untrusted agent2api_*.apk luci-app-agent2api_*.apk
+            ```
+            OpenWrt 23.05 and older: use the `.ipk` files with `opkg install`.

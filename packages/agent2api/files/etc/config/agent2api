@@ -1,0 +1,46 @@
+config agent2api 'main'
+	# 开机自启 / 总开关
+	option enabled '1'
+
+	# 网关监听地址与端口。0.0.0.0 = 所有接口（LAN 可达；WAN 侧由 OpenWrt 默认防火墙拦截）
+	option host '0.0.0.0'
+	option port '3065'
+
+	# 可选：把管理面板（界面 + /api/*）拆到独立端口，主端口只留 /v1。
+	# 留空 = 面板与网关同端口。
+	option panel_port ''
+
+	# 数据目录：SQLite 库、account.key、日志。
+	# /var 在 OpenWrt 上是 tmpfs（重启即失），所以放在 overlay 上；
+	# 装到 U 盘请改成 /mnt/sda1/agent2api（先确认已挂载）。
+	option data_dir '/overlay/agent2api'
+
+	# 服务日志。放 /tmp（内存盘）避免写闪存；留空 = {data_dir}/logs/server.log
+	option log_file '/tmp/log/agent2api.log'
+
+	# 首个管理员：留空则在浏览器打开面板时注册。
+	# admin_password 是明文（启动时自动 bcrypt）；admin_hash 是 bcrypt 哈希，优先于明文。
+	option admin_user ''
+	option admin_password ''
+	option admin_hash ''
+
+	# 网关 API Key。没有任何 Key 时 /v1/* 一律拒绝（fail-closed）。
+	option proxy_key ''
+
+	# 纯内网可置 1：没有 Key 也放行 /v1（不推荐）
+	option allow_no_key '0'
+
+	# 登录页人机验证
+	option captcha '1'
+
+	# debug 日志
+	option verbose '0'
+
+	# 图片缓存上限（MiB）。小内存路由器调小，默认 32。
+	option image_cache_mb '32'
+	option image_compress_cache_mb '32'
+
+	# 额外环境变量，一行一个 KEY=VALUE，例如：
+	#   HTTPS_PROXY=http://127.0.0.1:7890
+	#   AGENT2API_PROXY_API_KEY=sk-xxx
+	option extra_env ''

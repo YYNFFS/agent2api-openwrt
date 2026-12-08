@@ -1,0 +1,140 @@
+#!/bin/sh /etc/rc.common
+# Agent2API on OpenWrt — 官方 headless Rust server，procd 托管。
+#
+# 二进制自带私有 glibc（patchelf 改过 interpreter + RPATH，
+# 见 /usr/lib/agent2api/glibc），不碰系统的 musl。
+# 所有配置来自 UCI，映射成服务读取的 AGENT2API_* 环境变量。
+
+USE_PROCD=1
+START=96
+STOP=10
+
+NAME=agent2api
+PROG=/usr/bin/agent2api-server
+LAUNCHER=/usr/lib/agent2api/run.sh
+UI_DIR=/usr/share/agent2api/ui
+DEFAULT_DATA=/overlay/agent2api
+
+# procd 起进程时不一定继承 TZ，glibc 也不读 OpenWrt 的 /etc/TZ 文件，
+# 显式导出成 POSIX 时区串（CST-8 这种格式不需要 tzdata）。
+setup_tz() {
+	[ -n "$TZ" ] && return 0
+	if [ -s /etc/TZ ]; then
+		TZ=$(cat /etc/TZ 2>/dev/null)
+		export TZ
+	fi
+}
+
+start_service() {
+	config_load "$NAME"
+
+	local enabled
+	config_get_bool enabled main enabled 1
+	if [ "$enabled" != 1 ]; then
+		logger -t "$NAME" "未启用（uci set agent2api.main.enabled=1）"
+		return 0
+	fi
+
+	local host port panel_port data_dir log_file
+	local admin_user admin_password admin_hash proxy_key extra_env
+	local allow_no_key captcha verbose image_cache image_comp
+
+	config_get host           main host           '0.0.0.0'
+	config_get port           main port           '3065'
+	config_get panel_port     main panel_port     ''
+	config_get data_dir       main data_dir       "$DEFAULT_DATA"
+	config_get log_file       main log_file       '/tmp/log/agent2api.log'
+	config_get admin_user     main admin_user     ''
+	config_get admin_password main admin_password ''
+	config_get admin_hash     main admin_hash     ''
+	config_get proxy_key      main proxy_key      ''
+	config_get extra_env      main extra_env      ''
+	config_get_bool allow_no_key main allow_no_key 0
+	config_get_bool captcha   main captcha        1
+	config_get_bool verbose   main verbose        0
+	config_get image_cache    main image_cache_mb 32
+	config_get image_comp     main image_compress_cache_mb 32
+
+	# /overlay 不存在（x86 / extroot 被卸载）时退回 /etc，至少能起来
+	case "$data_dir" in
+		/overlay/*)
+			[ -d /overlay ] || data_dir="/etc/$NAME"
+			;;
+	esac
+	mkdir -p "$data_dir" 2>/dev/null
+	chmod 700 "$data_dir" 2>/dev/null
+
+	[ -n "$log_file" ] || log_file="$data_dir/logs/server.log"
+	mkdir -p "$(dirname "$log_file")" 2>/dev/null
+	setup_tz
+
+	procd_open_instance "$NAME"
+	# run.sh 负责把 stdout 落到日志文件后再 exec 成 server
+	procd_set_param command "$LAUNCHER"
+	procd_set_param env \
+		AGENT2API_PROXY_HOME="$data_dir" \
+		AGENT2API_HOST="$host" \
+		AGENT2API_PROXY_PORT="$port" \
+		AGENT2API_UI_DIR="$UI_DIR" \
+		AGENT2API_LOG_FILE="$log_file" \
+		AGENT2API_IMAGE_CACHE_MB="$image_cache" \
+		AGENT2API_IMAGE_COMPRESS_CACHE_MB="$image_comp" \
+		AGENT2API_CAPTCHA_ENABLED="$captcha" \
+		AGENT2API_SELF_UPDATE=0 \
+		AGENT2API_SYSTEMD_UPDATE=0 \
+		AGENT2API_WINDOWS_UPDATE=0 \
+		TZ="${TZ:-UTC}"
+
+	[ -n "$panel_port" ]     && procd_append_param env AGENT2API_PANEL_PORT="$panel_port"
+	[ "$allow_no_key" = 1 ]  && procd_append_param env AGENT2API_ALLOW_NO_KEY=1
+	[ "$verbose" = 1 ]       && procd_append_param env AGENT2API_VERBOSE=1
+	[ -n "$admin_user" ] && [ -n "$admin_password" ] && \
+		procd_append_param env AGENT2API_ADMIN_USER="$admin_user" AGENT2API_ADMIN_PASSWORD="$admin_password"
+	[ -n "$admin_hash" ]     && procd_append_param env AGENT2API_ADMIN_PASSWORD_HASH="$admin_hash"
+	[ -n "$proxy_key" ]      && procd_append_param env AGENT2API_PROXY_API_KEY="$proxy_key"
+
+	# 自由格式：一行一个 KEY=VALUE
+	if [ -n "$extra_env" ]; then
+		local oldifs=$IFS kv
+		IFS='
+'
+		for kv in $extra_env; do
+			case "$kv" in
+				[A-Za-z_]*=*) procd_append_param env "$kv" ;;
+			esac
+		done
+		IFS=$oldifs
+	fi
+
+	procd_set_param user root
+	procd_set_param file /etc/config/agent2api
+	procd_set_param limits nofile="8192 8192"
+	# Rust 收到 SIGTERM 会等在途请求跑完（SSE 可能是长连接）
+	procd_set_param term_timeout 30
+	procd_set_param respawn 3600 5 5
+	# 日志走 AGENT2API_LOG_FILE，不再重复写 syslog
+	procd_set_param stdout 0
+	procd_set_param stderr 0
+	procd_close_instance
+}
+
+reload_service() {
+	stop
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger "$NAME"
+}
+
+# 面板地址，供 LuCI 与命令行参考
+service_url() {
+	config_load "$NAME"
+	local host port
+	config_get host main host '0.0.0.0'
+	config_get port main port '3065'
+	case "$host" in
+		0.0.0.0|::|'') host=$(uci -q get network.lan.ipaddr); host="${host%%/*}"; host="${host:-127.0.0.1}" ;;
+	esac
+	echo "http://$host:$port/"
+}

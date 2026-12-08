@@ -1,4 +1,6 @@
-.build/
+build/
+_dl/
+_tool/
 dist/
-*.ipk
-*.tar.gz
+*.part
+.DS_Store

@@ -1,0 +1,13 @@
+This repository packages Agent2API for OpenWrt.
+
+Agent2API itself is licensed under the GNU Affero General Public License v3.0
+(AGPL-3.0-only). The binary distributed in the `agent2api` package is an
+unmodified build published by the upstream project:
+
+    https://github.com/aimod-cc/Agent2API
+    Copyright (c) 2026 Agent2API
+
+Only the ELF interpreter and RPATH are rewritten (patchelf) so the binary can
+load a private glibc on a musl system; no code is modified.
+
+The packaging scripts, UCI defaults and LuCI pages in this repository are MIT.

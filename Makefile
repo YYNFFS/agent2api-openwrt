@@ -1,28 +1,37 @@
-# 常用动作的入口，等价于直接调 scripts/ 里的脚本。
+# Agent2API → OpenWrt
 #
-#   make binary          编 aarch64 静态二进制（默认）
-#   make ipk             出 ipk（aarch64_cortex-a53）
-#   make ipk TARGET=x86_64 ARCH=x86_64
-#   make publish         推到 GitHub 并建 release（要 GITHUB_TOKEN）
+#   make                    .apk for aarch64_cortex-a53 + LuCI page
+#   make VERSION=3.6.4      pin the upstream release
+#   make apk                .apk only (OpenWrt 24.10+ / ImmortalWrt 25.x)
+#   make ipk                .ipk only (23.05 and older, opkg)
+#   make all-arches         every aarch64 target
+#   make luci               only luci-app-agent2api
+#   make clean
 #
-# 需要先装 rustup；交叉工具链脚本自己下。
+# Build host: aarch64 glibc Linux (the bundled private glibc comes from it).
 
-VERSION ?= 3.6.1
-TARGET  ?= aarch64
-ARCH    ?= aarch64_cortex-a53
-OUT     ?= agent2api_$(VERSION)_$(ARCH).ipk
+PKG_VERSION ?= 3.6.1
+ARCH ?= aarch64_cortex-a53
+OUT ?= $(CURDIR)/dist
 
-.PHONY: binary ipk publish clean
+.PHONY: all apk ipk luci all-arches clean dist clean-dist
 
-binary:
-	./scripts/build-musl-static.sh --target $(TARGET) --ref v$(VERSION)
+all: apk
 
-ipk: binary
-	python3 scripts/make_ipk.py --dist dist --arch $(ARCH) --version $(VERSION) --out $(OUT)
+apk:
+	./scripts/build-apk.sh --version $(PKG_VERSION) --arch $(ARCH) --luci --out $(OUT)
 
-publish:
-	./scripts/publish.sh
+ipk:
+	./scripts/build-ipk.sh --version $(PKG_VERSION) --arch $(ARCH) --luci --out $(OUT)
+
+luci:
+	./scripts/build-apk.sh --version $(PKG_VERSION) --luci --out $(OUT)
+
+all-arches:
+	./scripts/build-apk.sh --version $(PKG_VERSION) --all --out $(OUT)
 
 clean:
-	rm -rf dist .build
-	rm -f *.ipk
+	rm -rf build
+
+distclean: clean
+	rm -rf dist _dl _tool

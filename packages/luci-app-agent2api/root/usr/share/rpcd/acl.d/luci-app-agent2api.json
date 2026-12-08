@@ -1,0 +1,25 @@
+{
+	"luci-app-agent2api": {
+		"description": "Grant access to the Agent2API control pages",
+		"read": {
+			"file": {
+				"/tmp/log/agent2api.log": [ "read" ],
+				"/overlay/agent2api/logs/*": [ "read" ],
+				"/etc/agent2api/logs/*": [ "read" ]
+			},
+			"uci": [ "agent2api" ],
+			"ubus": {
+				"service": [ "list" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/etc/init.d/agent2api": [ "exec" ],
+				"/tmp/log/agent2api.log": [ "write" ],
+				"/overlay/agent2api/logs/*": [ "write" ],
+				"/etc/agent2api/logs/*": [ "write" ]
+			},
+			"uci": [ "agent2api" ]
+		}
+	}
+}

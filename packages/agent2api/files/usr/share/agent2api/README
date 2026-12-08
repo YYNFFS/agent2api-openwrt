@@ -1,0 +1,12 @@
+Agent2API on OpenWrt
+====================
+
+二进制：/usr/bin/agent2api-server（官方 headless server，自带私有 glibc）
+界面：  /usr/share/agent2api/ui
+配置：  /etc/config/agent2api（UCI，映射成 AGENT2API_* 环境变量）
+服务：  /etc/init.d/agent2api（procd，启动包装 /usr/lib/agent2api/run.sh）
+数据：  /overlay/agent2api（SQLite + account.key）
+
+LuCI： 服务 → Agent2API（运行状态 / 设置 / 日志）
+面板： http://<路由器IP>:3065/   首次进入注册管理员，然后建网关 Key
+接入： BASE_URL=http://<路由器IP>:3065/v1  API_KEY=<面板里建的 Key>
